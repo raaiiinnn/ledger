@@ -11,6 +11,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight
 } from "lucide-react";
+import brandLogo from "./assets/ledger-by-rain.png";
 
 import {
   getBoxes,
@@ -473,12 +474,13 @@ async function importCSV(event) {
         <a
           className="logo"
           href="#"
+          aria-label="Ledger by Rain home"
           onClick={(e) => {
             e.preventDefault();
             setSelectedBox(null);
           }}
         >
-          ledger.
+          <img src={brandLogo} alt="" />
         </a>
 
         <span className="workspace-label">MY WORKSPACE</span>
