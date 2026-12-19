@@ -26,6 +26,25 @@ import {
 import "./App.css";
 
 const currencies = ["JPY", "PHP", "USD", "EUR", "GBP"];
+const defaultCategories = [
+  "Food",
+  "Outing",
+  "Bills",
+  "Transportation",
+  "Shopping",
+  "Health",
+  "Uncategorized"
+];
+const customCategoryOption = "__add_category__";
+const categoryColors = [
+  "#111",
+  "#477a68",
+  "#d4a84e",
+  "#6f7fa8",
+  "#bd725e",
+  "#8d6e9f",
+  "#9a9a9a"
+];
 
 function App() {
   const [boxes, setBoxes] = useState([]);
@@ -47,6 +66,8 @@ function App() {
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today());
+  const [category, setCategory] = useState("Food");
+  const [newCategory, setNewCategory] = useState("");
 
   const [filter, setFilter] = useState("all");
   const [filterDate, setFilterDate] = useState(today());
@@ -152,6 +173,8 @@ function App() {
     setName(transaction?.name ?? "");
     setAmount(transaction?.amount?.toString() ?? "");
     setDate(transaction?.date ?? today());
+    setCategory(transaction?.category || (transaction ? "Uncategorized" : "Food"));
+    setNewCategory("");
     setShowTransactionForm(true);
   }
 
@@ -164,12 +187,21 @@ function App() {
       return;
     }
 
+    const savedCategory = category === customCategoryOption
+      ? newCategory.trim()
+      : category;
+
+    if (type === "expense" && !savedCategory) {
+      return;
+    }
+
     const data = {
       boxId: selectedBox.id,
       type,
       name: name.trim(),
       amount: value,
-      date
+      date,
+      category: type === "expense" ? savedCategory : ""
     };
 
     if (editingTransaction) {
@@ -201,7 +233,8 @@ function App() {
       name: t.name,
       type: t.type,
       amount: t.amount,
-      date: t.date
+      date: t.date,
+      ...(t.type === "expense" ? { category: t.category || "Uncategorized" } : {})
     }));
 
     const csv = Papa.unparse(rows);
@@ -321,7 +354,10 @@ async function importCSV(event) {
             name,
             type,
             amount,
-            date
+            date,
+            ...(type === "expense"
+              ? { category: String(row.category ?? "").trim() || "Uncategorized" }
+              : {})
           };
 
           const key = makeKey(entry);
@@ -398,6 +434,44 @@ async function importCSV(event) {
       sum + (t.type === "income" ? t.amount : -t.amount),
     0
   );
+
+  const categoryOptions = [
+    ...defaultCategories,
+    ...transactions
+      .filter((transaction) => transaction.type === "expense")
+      .map((transaction) => transaction.category)
+      .filter(Boolean)
+  ].filter((item, index, list) =>
+    list.findIndex((value) => value.toLowerCase() === item.toLowerCase()) === index
+  );
+
+  const categoryTotals = visibleTransactions
+    .filter((transaction) => transaction.type === "expense")
+    .reduce((totals, transaction) => {
+      const name = transaction.category || "Uncategorized";
+      totals.set(name, (totals.get(name) ?? 0) + transaction.amount);
+      return totals;
+    }, new Map());
+
+  const categoryBreakdown = [...categoryTotals]
+    .map(([name, value]) => ({ name, value }))
+    .sort((a, b) => b.value - a.value);
+  const categoryTotal = categoryBreakdown.reduce((sum, item) => sum + item.value, 0);
+  const chartGradient = categoryBreakdown
+    .reduce(
+      (chart, item, index) => {
+        const nextPosition = chart.position + (item.value / categoryTotal) * 100;
+        return {
+          position: nextPosition,
+          segments: [
+            ...chart.segments,
+            `${categoryColors[index % categoryColors.length]} ${chart.position}% ${nextPosition}%`
+          ]
+        };
+      },
+      { position: 0, segments: [] }
+    )
+    .segments.join(", ");
 
   // ===== INTERFACE =====
 
@@ -579,6 +653,49 @@ async function importCSV(event) {
 
           </div>
 
+          <section className="category-card" aria-labelledby="category-heading">
+            <div className="category-card-heading">
+              <div>
+                <h2 id="category-heading">Spending by category</h2>
+                <p>Expenses in the selected time period</p>
+              </div>
+            </div>
+
+            {categoryTotal > 0 ? (
+              <div className="category-breakdown">
+                <div
+                  className="category-donut"
+                  role="img"
+                  aria-label={`Expenses by category, total ${money(categoryTotal, selectedBox.currency)}`}
+                  style={{ background: `conic-gradient(${chartGradient})` }}
+                >
+                  <div className="category-donut-center">
+                    <span>Total expenses</span>
+                    <strong>{money(categoryTotal, selectedBox.currency)}</strong>
+                  </div>
+                </div>
+
+                <ul className="category-legend">
+                  {categoryBreakdown.map((item, index) => (
+                    <li key={item.name}>
+                      <span
+                        className="category-swatch"
+                        style={{ backgroundColor: categoryColors[index % categoryColors.length] }}
+                      />
+                      <span className="category-name">{item.name}</span>
+                      <strong>{money(item.value, selectedBox.currency)}</strong>
+                      <span className="category-percent">
+                        {Math.round((item.value / categoryTotal) * 100)}%
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="category-empty">No expenses in this time period yet.</p>
+            )}
+          </section>
+
           {/* Transaction Toolbar */}
 
           <div className="transaction-toolbar">
@@ -699,7 +816,10 @@ async function importCSV(event) {
 
                   <div className="transaction-info">
                     <strong>{item.name}</strong>
-                    <span>{item.date} · {item.type}</span>
+                    <span>
+                      {item.date} · {item.type}
+                      {item.type === "expense" && ` · ${item.category || "Uncategorized"}`}
+                    </span>
                   </div>
 
                   <strong className="transaction-amount">
@@ -869,6 +989,36 @@ async function importCSV(event) {
                 required
               />
             </label>
+
+            {type === "expense" && (
+              <>
+                <label>
+                  Category
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                  >
+                    {categoryOptions.map((item) => (
+                      <option key={item} value={item}>{item}</option>
+                    ))}
+                    <option value={customCategoryOption}>Add a category…</option>
+                  </select>
+                </label>
+
+                {category === customCategoryOption && (
+                  <label>
+                    New category
+                    <input
+                      autoFocus
+                      placeholder="e.g. Pet care"
+                      value={newCategory}
+                      onChange={(e) => setNewCategory(e.target.value)}
+                      required
+                    />
+                  </label>
+                )}
+              </>
+            )}
 
             <label>
               Date
