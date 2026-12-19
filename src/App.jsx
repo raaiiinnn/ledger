@@ -9,7 +9,9 @@ import {
   X,
   ArrowLeft,
   ArrowDownLeft,
-  ArrowUpRight
+  ArrowUpRight,
+  Moon,
+  Sun
 } from "lucide-react";
 import brandLogo from "./assets/ledger-by-rain.png";
 
@@ -47,8 +49,20 @@ const categoryColors = [
   "#8d6e9f",
   "#9a9a9a"
 ];
+const darkCategoryColors = [
+  "#f5f5f5",
+  "#76c6a9",
+  "#f0ca6c",
+  "#91a8e8",
+  "#e88c78",
+  "#c5a1dd",
+  "#bcbcbc"
+];
 
 function App() {
+  const [darkMode, setDarkMode] = useState(
+    () => window.localStorage.getItem("ledger-theme") === "dark"
+  );
   const [boxes, setBoxes] = useState([]);
   const [boxBalances, setBoxBalances] = useState({});
   const [selectedBox, setSelectedBox] = useState(null);
@@ -110,6 +124,10 @@ function App() {
   useEffect(() => {
     refreshBoxes();
   }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem("ledger-theme", darkMode ? "dark" : "light");
+  }, [darkMode]);
 
   function money(value, code) {
     return new Intl.NumberFormat("en", {
@@ -449,6 +467,7 @@ async function importCSV(event) {
 
   const categoryBreakdown = getExpenseCategoryBreakdown(visibleTransactions);
   const categoryTotal = categoryBreakdown.reduce((sum, item) => sum + item.value, 0);
+  const chartColors = darkMode ? darkCategoryColors : categoryColors;
   const chartGradient = categoryBreakdown
     .reduce(
       (chart, item, index) => {
@@ -457,7 +476,7 @@ async function importCSV(event) {
           position: nextPosition,
           segments: [
             ...chart.segments,
-            `${categoryColors[index % categoryColors.length]} ${chart.position}% ${nextPosition}%`
+            `${chartColors[index % chartColors.length]} ${chart.position}% ${nextPosition}%`
           ]
         };
       },
@@ -468,7 +487,7 @@ async function importCSV(event) {
   // ===== INTERFACE =====
 
   return (
-    <main className="app">
+    <main className={`app${darkMode ? " dark" : ""}`}>
 
       <header className="topbar">
         <a
@@ -483,7 +502,19 @@ async function importCSV(event) {
           <img src={brandLogo} alt="" />
         </a>
 
-        <span className="workspace-label">MY WORKSPACE</span>
+        <div className="topbar-actions">
+          <button
+            className="theme-toggle"
+            type="button"
+            aria-label={`Switch to ${darkMode ? "light" : "dark"} mode`}
+            aria-pressed={darkMode}
+            onClick={() => setDarkMode((enabled) => !enabled)}
+          >
+            {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+            <span>{darkMode ? "Light mode" : "Dark mode"}</span>
+          </button>
+          <span className="workspace-label">MY WORKSPACE</span>
+        </div>
       </header>
 
       {!selectedBox ? (
@@ -673,7 +704,7 @@ async function importCSV(event) {
                     <li key={item.name}>
                       <span
                         className="category-swatch"
-                        style={{ backgroundColor: categoryColors[index % categoryColors.length] }}
+                        style={{ backgroundColor: chartColors[index % chartColors.length] }}
                       />
                       <span className="category-name">{item.name}</span>
                       <strong>{money(item.value, selectedBox.currency)}</strong>

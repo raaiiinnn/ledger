@@ -65,6 +65,31 @@ button {
   object-fit: contain;
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.theme-toggle {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid #eee;
+  border-radius: 5px;
+  background: #fff;
+  color: #555;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 12px;
+}
+
+.theme-toggle:hover {
+  background: #f3f3f3;
+  color: #111;
+}
+
 .workspace-label {
   color: #888;
   font-size: 11px;
@@ -521,6 +546,19 @@ button {
     padding: 0 20px;
   }
 
+  .topbar-actions {
+    gap: 9px;
+  }
+
+  .theme-toggle {
+    width: 34px;
+    padding: 0;
+  }
+
+  .theme-toggle span {
+    display: none;
+  }
+
   .logo {
     width: 108px;
     height: 49px;
@@ -733,4 +771,148 @@ button {
   .category-legend {
     width: 100%;
   }
+}
+
+/* ===== Dark mode ===== */
+
+.app.dark {
+  background: #000;
+  color: #fff;
+  color-scheme: dark;
+}
+
+.app.dark .topbar {
+  border-bottom-color: #292929;
+}
+
+.app.dark .logo img {
+  filter: invert(1);
+}
+
+.app.dark .topbar-actions .theme-toggle,
+.app.dark .actions button,
+.app.dark .close-button,
+.app.dark .csv-button,
+.app.dark .date-filter,
+.app.dark .modal input,
+.app.dark .modal select {
+  border-color: #383838;
+  background: #111;
+  color: #eee;
+}
+
+.app.dark .theme-toggle:hover,
+.app.dark .actions button:hover,
+.app.dark .close-button:hover,
+.app.dark .csv-button:hover {
+  background: #222;
+  color: #fff;
+}
+
+.app.dark .workspace-label,
+.app.dark .eyebrow,
+.app.dark .subtitle,
+.app.dark .box-description,
+.app.dark .balance-label,
+.app.dark .empty,
+.app.dark .back-button,
+.app.dark .summary-card p,
+.app.dark .totals-row,
+.app.dark .transaction-info span,
+.app.dark .category-card-heading p,
+.app.dark .category-empty,
+.app.dark .category-donut-center span,
+.app.dark .category-percent {
+  color: #aaa;
+}
+
+.app.dark .finance-box,
+.app.dark .summary-card,
+.app.dark .category-card {
+  border-color: #303030;
+  background: #101010;
+}
+
+.app.dark .finance-box:hover {
+  border-color: #555;
+}
+
+.app.dark .currency-tag,
+.app.dark .filter-tabs,
+.app.dark .type-tabs {
+  background: #222;
+  color: #ddd;
+}
+
+.app.dark .empty {
+  border-color: #383838;
+}
+
+.app.dark .empty h2,
+.app.dark .open-box,
+.app.dark .back-button:hover {
+  color: #fff;
+}
+
+.app.dark .outline-button {
+  border-color: #555;
+  background: #111;
+  color: #fff;
+}
+
+.app.dark .outline-button:hover {
+  background: #222;
+}
+
+.app.dark .add-button,
+.app.dark .save-button,
+.app.dark .filter-tabs button.active,
+.app.dark .type-tabs button.active {
+  border-color: #fff;
+  background: #fff;
+  color: #000;
+}
+
+.app.dark .add-button:hover,
+.app.dark .save-button:hover {
+  background: #ddd;
+}
+
+.app.dark .filter-tabs button,
+.app.dark .type-tabs button {
+  color: #ccc;
+}
+
+.app.dark .filter-tabs button.active,
+.app.dark .type-tabs button.active {
+  color: #000;
+}
+
+.app.dark .totals-row,
+.app.dark .transaction,
+.app.dark .category-legend li {
+  border-color: #303030;
+}
+
+.app.dark .transaction-icon {
+  border-color: #383838;
+}
+
+.app.dark .category-donut-center {
+  background: #101010;
+}
+
+.app.dark .modal {
+  border: 1px solid #303030;
+  background: #101010;
+  box-shadow: 0 15px 50px rgba(0, 0, 0, 0.6);
+}
+
+.app.dark .modal label {
+  color: #ddd;
+}
+
+.app.dark .modal input:focus,
+.app.dark .modal select:focus {
+  border-color: #fff;
 }
