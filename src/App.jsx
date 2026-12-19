@@ -22,6 +22,7 @@ import {
   updateTransaction,
   deleteTransaction
 } from "./db";
+import { getExpenseCategoryBreakdown } from "./expenseCategories";
 
 import "./App.css";
 
@@ -445,17 +446,7 @@ async function importCSV(event) {
     list.findIndex((value) => value.toLowerCase() === item.toLowerCase()) === index
   );
 
-  const categoryTotals = visibleTransactions
-    .filter((transaction) => transaction.type === "expense")
-    .reduce((totals, transaction) => {
-      const name = transaction.category || "Uncategorized";
-      totals.set(name, (totals.get(name) ?? 0) + transaction.amount);
-      return totals;
-    }, new Map());
-
-  const categoryBreakdown = [...categoryTotals]
-    .map(([name, value]) => ({ name, value }))
-    .sort((a, b) => b.value - a.value);
+  const categoryBreakdown = getExpenseCategoryBreakdown(visibleTransactions);
   const categoryTotal = categoryBreakdown.reduce((sum, item) => sum + item.value, 0);
   const chartGradient = categoryBreakdown
     .reduce(
