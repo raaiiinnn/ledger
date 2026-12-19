@@ -1,0 +1,895 @@
+
+import { useEffect, useState, useRef } from "react";
+import Papa from "papaparse";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  Wallet,
+  X,
+  ArrowLeft,
+  ArrowDownLeft,
+  ArrowUpRight
+} from "lucide-react";
+
+import {
+  getBoxes,
+  addBox,
+  updateBox,
+  deleteBox,
+  getTransactions,
+  addTransaction,
+  updateTransaction,
+  deleteTransaction
+} from "./db";
+
+import "./App.css";
+
+const currencies = ["JPY", "PHP", "USD", "EUR", "GBP"];
+
+function App() {
+  const [boxes, setBoxes] = useState([]);
+  const [boxBalances, setBoxBalances] = useState({});
+  const [selectedBox, setSelectedBox] = useState(null);
+  const [transactions, setTransactions] = useState([]);
+
+  const [showBoxForm, setShowBoxForm] = useState(false);
+  const [showTransactionForm, setShowTransactionForm] = useState(false);
+
+  const [editingBox, setEditingBox] = useState(null);
+  const [editingTransaction, setEditingTransaction] = useState(null);
+
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [currency, setCurrency] = useState("JPY");
+
+  const [type, setType] = useState("expense");
+  const [name, setName] = useState("");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(today());
+
+  const [filter, setFilter] = useState("all");
+  const [filterDate, setFilterDate] = useState(today());
+
+  const csvInputRef = useRef(null);
+
+  function today() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+
+  async function refreshBoxes() {
+    const data = await getBoxes();
+    setBoxes(data);
+
+    const balances = {};
+
+    for (const box of data) {
+      const entries = await getTransactions(box.id);
+
+      balances[box.id] = entries.reduce(
+        (sum, t) =>
+          sum + (t.type === "income" ? t.amount : -t.amount),
+        0
+      );
+    }
+
+    setBoxBalances(balances);
+  }
+
+  async function refreshTransactions(boxId) {
+    setTransactions(await getTransactions(boxId));
+  }
+
+  useEffect(() => {
+    refreshBoxes();
+  }, []);
+
+  function money(value, code) {
+    return new Intl.NumberFormat("en", {
+      style: "currency",
+      currency: code,
+      maximumFractionDigits: 2
+    }).format(value);
+  }
+
+  async function openBox(box) {
+    setSelectedBox(box);
+    setFilter("all");
+    setFilterDate(today());
+    await refreshTransactions(box.id);
+  }
+
+  function openBoxForm(box = null) {
+    setEditingBox(box);
+    setTitle(box?.title ?? "");
+    setDescription(box?.description ?? "");
+    setCurrency(box?.currency ?? "JPY");
+    setShowBoxForm(true);
+  }
+
+  async function saveBox(e) {
+    e.preventDefault();
+
+    const data = {
+      title: title.trim(),
+      description: description.trim(),
+      currency
+    };
+
+    if (!data.title) return;
+
+    if (editingBox) {
+      await updateBox(editingBox.id, data);
+
+      if (selectedBox?.id === editingBox.id) {
+        setSelectedBox({ ...editingBox, ...data });
+      }
+    } else {
+      await addBox(data);
+    }
+
+    setShowBoxForm(false);
+    await refreshBoxes();
+  }
+
+  async function removeBox(id) {
+    if (!window.confirm("Delete this box and all its transactions?")) {
+      return;
+    }
+
+    await deleteBox(id);
+    setSelectedBox(null);
+    await refreshBoxes();
+  }
+
+  function openTransactionForm(transaction = null) {
+    setEditingTransaction(transaction);
+    setType(transaction?.type ?? "expense");
+    setName(transaction?.name ?? "");
+    setAmount(transaction?.amount?.toString() ?? "");
+    setDate(transaction?.date ?? today());
+    setShowTransactionForm(true);
+  }
+
+  async function saveTransaction(e) {
+    e.preventDefault();
+
+    const value = Number(amount);
+
+    if (!name.trim() || !Number.isFinite(value) || value <= 0 || !date) {
+      return;
+    }
+
+    const data = {
+      boxId: selectedBox.id,
+      type,
+      name: name.trim(),
+      amount: value,
+      date
+    };
+
+    if (editingTransaction) {
+      await updateTransaction(editingTransaction.id, data);
+    } else {
+      await addTransaction(data);
+    }
+
+    setShowTransactionForm(false);
+    await refreshTransactions(selectedBox.id);
+    await refreshBoxes();
+  }
+
+  async function removeTransaction(id) {
+    if (!window.confirm("Delete this transaction?")) return;
+
+    await deleteTransaction(id);
+    await refreshTransactions(selectedBox.id);
+    await refreshBoxes();
+  }
+
+  // ===== CSV EXPORT =====
+
+  function exportCSV() {
+    // Export ALL transactions in the selected box.
+    // This does not depend on the current filter.
+
+    const rows = transactions.map((t) => ({
+      name: t.name,
+      type: t.type,
+      amount: t.amount,
+      date: t.date
+    }));
+
+    const csv = Papa.unparse(rows);
+
+    const blob = new Blob(["\uFEFF" + csv], {
+      type: "text/csv;charset=utf-8;"
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = `${selectedBox.title.replace(
+      /[^a-z0-9_-]/gi,
+      "_"
+    )}-transactions.csv`;
+
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    URL.revokeObjectURL(url);
+  }
+
+  // ===== CSV IMPORT =====
+
+async function importCSV(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+
+  Papa.parse(file, {
+    header: true,
+    skipEmptyLines: true,
+    complete: async (result) => {
+      try {
+        const rows = result.data;
+        const required = ["name", "type", "amount", "date"];
+
+        if (
+          !rows.length ||
+          !required.every((key) =>
+            Object.keys(rows[0]).map((k) => k.trim().toLowerCase()).includes(key)
+          )
+        ) {
+          alert("Invalid CSV. Required columns: name, type, amount, date.");
+          return;
+        }
+
+        const existing = await getTransactions(selectedBox.id);
+
+        const makeKey = (t) =>
+          JSON.stringify([
+            String(t.name).trim().toLowerCase(),
+            String(t.type).trim().toLowerCase(),
+            Number(t.amount),
+            String(t.date).trim()
+          ]);
+
+        const known = new Set(existing.map(makeKey));
+        const validEntries = [];
+        const skippedDuplicates = [];
+        const skippedInvalid = [];
+
+        for (const originalRow of rows) {
+          const row = {};
+
+          Object.entries(originalRow).forEach(([key, value]) => {
+            row[key.trim().toLowerCase()] = value;
+          });
+
+          const name = String(row.name ?? "").trim();
+          const type = String(row.type ?? "").trim().toLowerCase();
+          const amount = Number(String(row.amount ?? "").replace(/,/g, "").trim());
+
+          const date = String(row.date ?? "")
+          .replace(/^\uFEFF/, "")
+          .trim()
+          .replace(/^["']|["']$/g, "");
+          
+          console.log("CSV ROW:", originalRow);
+          console.log("PARSED DATE:", JSON.stringify(date));
+          console.log("PARSED TYPE:", JSON.stringify(type));
+          console.log("PARSED AMOUNT:", amount);
+
+          const validDate = (() => {
+            const match = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (!match) return false;
+
+            const year = Number(match[1]);
+            const month = Number(match[2]);
+            const day = Number(match[3]);
+
+            const parsed = new Date(Date.UTC(year, month - 1, day));
+
+            return (
+              parsed.getUTCFullYear() === year &&
+              parsed.getUTCMonth() === month - 1 &&
+              parsed.getUTCDate() === day
+            );
+          })();
+
+          const problems = [];
+
+          if (!name) problems.push("missing name");
+          if (!["income", "expense"].includes(type)) problems.push("invalid type: " + type);
+          if (!Number.isFinite(amount)) problems.push("invalid amount: " + row.amount);
+          if (amount <= 0) problems.push("amount must be positive");
+          if (!validDate) problems.push("invalid date: " + date);
+
+          if (problems.length > 0) {
+            skippedInvalid.push(`${name}: ${problems.join(", ")}`);
+            continue;
+          }
+
+          const entry = {
+            boxId: selectedBox.id,
+            name,
+            type,
+            amount,
+            date
+          };
+
+          const key = makeKey(entry);
+
+          if (known.has(key)) {
+            skippedDuplicates.push(name);
+            continue;
+          }
+
+          known.add(key);
+          validEntries.push(entry);
+        }
+
+        for (const entry of validEntries) {
+          await addTransaction(entry);
+        }
+
+        await refreshTransactions(selectedBox.id);
+        await refreshBoxes();
+
+        alert(
+          `Import complete!\n\n` +
+          `Added: ${validEntries.length}\n` +
+          `Duplicates skipped: ${skippedDuplicates.length}\n` +
+          `Invalid rows skipped: ${skippedInvalid.length}\n\n` +
+          (skippedDuplicates.length
+            ? `Duplicates: ${skippedDuplicates.join(", ")}\n\n`
+            : "") +
+          (skippedInvalid.length
+            ? `Invalid: ${skippedInvalid.join(", ")}`
+            : "")
+        );
+      } catch (error) {
+        console.error(error);
+        alert("Something went wrong while importing the CSV.");
+      } finally {
+        event.target.value = "";
+      }
+    },
+    error: () => {
+      alert("Could not read this CSV file.");
+      event.target.value = "";
+    }
+  });
+}
+
+  // ===== FILTERS AND TOTALS =====
+
+  const visibleTransactions = transactions
+    .filter((item) => {
+      if (filter === "all") return true;
+
+      if (filter === "month") {
+        return item.date.slice(0, 7) === filterDate.slice(0, 7);
+      }
+
+      return item.date === filterDate;
+    })
+    .sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) || b.id - a.id
+    );
+
+  const totalIncome = visibleTransactions
+    .filter((t) => t.type === "income")
+    .reduce((sum, t) => sum + t.amount, 0);
+
+  const totalExpense = visibleTransactions
+    .filter((t) => t.type === "expense")
+    .reduce((sum, t) => sum + t.amount, 0);
+
+  const allTimeBalance = transactions.reduce(
+    (sum, t) =>
+      sum + (t.type === "income" ? t.amount : -t.amount),
+    0
+  );
+
+  // ===== INTERFACE =====
+
+  return (
+    <main className="app">
+
+      <header className="topbar">
+        <a
+          className="logo"
+          href="#"
+          onClick={(e) => {
+            e.preventDefault();
+            setSelectedBox(null);
+          }}
+        >
+          ledger.
+        </a>
+
+        <span className="workspace-label">MY WORKSPACE</span>
+      </header>
+
+      {!selectedBox ? (
+
+        // ===== BOX DASHBOARD =====
+
+        <section className="content">
+
+          <div className="heading">
+            <div>
+              <p className="eyebrow">YOUR FINANCES</p>
+              <h1>My boxes</h1>
+              <p className="subtitle">
+                Keep your finances organized.
+              </p>
+            </div>
+
+            <button
+              className="add-button"
+              onClick={() => openBoxForm()}
+            >
+              <Plus size={18} />
+              New box
+            </button>
+          </div>
+
+          {boxes.length === 0 ? (
+
+            <div className="empty">
+              <Wallet size={32} />
+              <h2>No boxes yet</h2>
+              <p>
+                Create your first box to start tracking your finances.
+              </p>
+
+              <button
+                className="outline-button"
+                onClick={() => openBoxForm()}
+              >
+                <Plus size={17} />
+                Create your first box
+              </button>
+            </div>
+
+          ) : (
+
+            <div className="box-grid">
+              {boxes.map((box) => {
+                const boxBalance = boxBalances[box.id] ?? 0;
+
+                return (
+                  <article className="finance-box" key={box.id}>
+
+                    <div className="box-top">
+                      <span className="currency-tag">
+                        {box.currency}
+                      </span>
+
+                      <div className="actions">
+                        <button
+                          aria-label="Edit box"
+                          onClick={() => openBoxForm(box)}
+                        >
+                          <Pencil size={16} />
+                        </button>
+
+                        <button
+                          aria-label="Delete box"
+                          onClick={() => removeBox(box.id)}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <h2>{box.title}</h2>
+
+                    <p className="box-description">
+                      {box.description || "No description"}
+                    </p>
+
+                    <div className="balance">
+                      {money(boxBalance, box.currency)}
+                    </div>
+
+                    <p className="balance-label">
+                      OPEN BOX TO VIEW BALANCE
+                    </p>
+
+                    <button
+                      className="open-box"
+                      onClick={() => openBox(box)}
+                    >
+                      Open box →
+                    </button>
+
+                  </article>
+                );
+              })}
+            </div>
+
+          )}
+
+        </section>
+
+      ) : (
+
+        // ===== BOX DETAILS =====
+
+        <section className="content">
+
+          <button
+            className="back-button"
+            onClick={() => setSelectedBox(null)}
+          >
+            <ArrowLeft size={17} />
+            All boxes
+          </button>
+
+          <div className="heading box-detail-heading">
+            <div>
+              <p className="eyebrow">
+                {selectedBox.currency} BOX
+              </p>
+
+              <h1>{selectedBox.title}</h1>
+
+              <p className="subtitle">
+                {selectedBox.description}
+              </p>
+            </div>
+
+            <button
+              className="add-button"
+              onClick={() => openTransactionForm()}
+            >
+              <Plus size={18} />
+              Add entry
+            </button>
+          </div>
+
+          {/* Summary */}
+
+          <div className="summary-grid">
+
+            <div className="summary-card">
+              <p>Total income</p>
+              <h2>{money(totalIncome, selectedBox.currency)}</h2>
+            </div>
+
+            <div className="summary-card">
+              <p>Total expenses</p>
+              <h2>{money(totalExpense, selectedBox.currency)}</h2>
+            </div>
+
+            <div className="summary-card">
+              <p>Current balance · All time</p>
+              <h2>{money(allTimeBalance, selectedBox.currency)}</h2>
+            </div>
+
+          </div>
+
+          {/* Transaction Toolbar */}
+
+          <div className="transaction-toolbar">
+
+            <div className="transaction-title-actions">
+              <h2>Transactions</h2>
+
+              <div className="csv-actions">
+
+                <button
+                  className="csv-button"
+                  onClick={exportCSV}
+                >
+                  Export CSV
+                </button>
+
+                <button
+                  className="csv-button"
+                  onClick={() => csvInputRef.current?.click()}
+                >
+                  Import CSV
+                </button>
+
+                <input
+                  ref={csvInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  hidden
+                  onChange={importCSV}
+                />
+
+              </div>
+            </div>
+
+            {/* Filters */}
+
+            <div className="filter-controls">
+
+              <div className="filter-tabs">
+                {["all", "month", "day"].map((item) => (
+                  <button
+                    key={item}
+                    className={filter === item ? "active" : ""}
+                    onClick={() => setFilter(item)}
+                  >
+                    {item === "all"
+                      ? "All time"
+                      : item === "month"
+                      ? "Month"
+                      : "Day"}
+                  </button>
+                ))}
+              </div>
+
+              {filter !== "all" && (
+                <input
+                  className="date-filter"
+                  type={filter === "month" ? "month" : "date"}
+                  value={
+                    filter === "month"
+                      ? filterDate.slice(0, 7)
+                      : filterDate
+                  }
+                  onChange={(e) =>
+                    setFilterDate(
+                      filter === "month"
+                        ? `${e.target.value}-01`
+                        : e.target.value
+                    )
+                  }
+                />
+              )}
+
+            </div>
+
+          </div>
+
+          {/* Transaction Totals */}
+
+          <div className="totals-row">
+            <span>{visibleTransactions.length} entries</span>
+
+            <span>
+              Net: {money(totalIncome - totalExpense, selectedBox.currency)}
+            </span>
+          </div>
+
+          {/* Transaction List */}
+
+          {visibleTransactions.length === 0 ? (
+
+            <div className="empty transaction-empty">
+              <Wallet size={30} />
+              <h2>No transactions</h2>
+              <p>Add your first income or expense.</p>
+
+              <button
+                className="outline-button"
+                onClick={() => openTransactionForm()}
+              >
+                <Plus size={17} />
+                Add entry
+              </button>
+            </div>
+
+          ) : (
+
+            <div className="transaction-list">
+
+              {visibleTransactions.map((item) => (
+                <article className="transaction" key={item.id}>
+
+                  <div className="transaction-icon">
+                    {item.type === "income"
+                      ? <ArrowDownLeft size={19} />
+                      : <ArrowUpRight size={19} />}
+                  </div>
+
+                  <div className="transaction-info">
+                    <strong>{item.name}</strong>
+                    <span>{item.date} · {item.type}</span>
+                  </div>
+
+                  <strong className="transaction-amount">
+                    {item.type === "income" ? "+" : "−"}
+                    {money(item.amount, selectedBox.currency)}
+                  </strong>
+
+                  <div className="actions">
+                    <button
+                      aria-label="Edit transaction"
+                      onClick={() => openTransactionForm(item)}
+                    >
+                      <Pencil size={15} />
+                    </button>
+
+                    <button
+                      aria-label="Delete transaction"
+                      onClick={() => removeTransaction(item.id)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+
+                </article>
+              ))}
+
+            </div>
+
+          )}
+
+        </section>
+
+      )}
+
+      {/* ===== NEW / EDIT BOX MODAL ===== */}
+
+      {showBoxForm && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setShowBoxForm(false)}
+        >
+          <form
+            className="modal"
+            onSubmit={saveBox}
+            onClick={(e) => e.stopPropagation()}
+          >
+
+            <div className="modal-heading">
+              <h2>{editingBox ? "Edit box" : "New box"}</h2>
+
+              <button
+                type="button"
+                className="close-button"
+                onClick={() => setShowBoxForm(false)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <label>
+              Title
+              <input
+                autoFocus
+                placeholder="e.g. Personal"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                required
+              />
+            </label>
+
+            <label>
+              Description
+              <input
+                placeholder="What is this box for?"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </label>
+
+            <label>
+              Currency
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+              >
+                {currencies.map((code) => (
+                  <option key={code}>{code}</option>
+                ))}
+              </select>
+            </label>
+
+            <button className="save-button" type="submit">
+              Save box
+            </button>
+
+          </form>
+        </div>
+      )}
+
+      {/* ===== NEW / EDIT TRANSACTION MODAL ===== */}
+
+      {showTransactionForm && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setShowTransactionForm(false)}
+        >
+          <form
+            className="modal"
+            onSubmit={saveTransaction}
+            onClick={(e) => e.stopPropagation()}
+          >
+
+            <div className="modal-heading">
+              <h2>
+                {editingTransaction ? "Edit entry" : "New entry"}
+              </h2>
+
+              <button
+                type="button"
+                className="close-button"
+                onClick={() => setShowTransactionForm(false)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="type-tabs">
+
+              <button
+                type="button"
+                className={type === "expense" ? "active" : ""}
+                onClick={() => setType("expense")}
+              >
+                Expense
+              </button>
+
+              <button
+                type="button"
+                className={type === "income" ? "active" : ""}
+                onClick={() => setType("income")}
+              >
+                Income
+              </button>
+
+            </div>
+
+            <label>
+              Name
+              <input
+                autoFocus
+                placeholder="e.g. Groceries"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            </label>
+
+            <label>
+              Amount ({selectedBox.currency})
+              <input
+                type="number"
+                min="0.01"
+                step="any"
+                placeholder="0.00"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                required
+              />
+            </label>
+
+            <label>
+              Date
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                required
+              />
+            </label>
+
+            <button className="save-button" type="submit">
+              Save entry
+            </button>
+
+          </form>
+        </div>
+      )}
+
+    </main>
+  );
+}
+
+export default App;
