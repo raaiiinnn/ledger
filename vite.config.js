@@ -10,7 +10,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       manifest: {
-        name: "Ledger",
+        name: "Ledger by Rain",
         short_name: "Ledger",
         description: "Personal finance tracker",
         theme_color: "#ffffff",
