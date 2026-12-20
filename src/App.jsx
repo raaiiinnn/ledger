@@ -44,6 +44,7 @@ import {
 import { getExpenseCategoryBreakdown } from "./expenseCategories";
 import { moveBox as moveBoxInList } from "./boxOrder";
 import { createLedgerBackup } from "./ledgerBackup";
+import { filterTransactionsByPeriod } from "./transactionFilters";
 
 import "./App.css";
 
@@ -120,7 +121,7 @@ function App() {
   const [category, setCategory] = useState("Food");
   const [newCategory, setNewCategory] = useState("");
 
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState("year");
   const [filterDate, setFilterDate] = useState(today());
 
   const csvInputRef = useRef(null);
@@ -264,7 +265,7 @@ function App() {
     selectedBoxRef.current = box;
     setSelectedBox(box);
     setTransactions(transactionsByBoxRef.current.get(box.id) ?? []);
-    setFilter("all");
+    setFilter("year");
     setFilterDate(today());
   }
 
@@ -637,16 +638,7 @@ async function importCSV(event) {
 
   // ===== FILTERS AND TOTALS =====
 
-  const visibleTransactions = transactions
-    .filter((item) => {
-      if (filter === "all") return true;
-
-      if (filter === "month") {
-        return item.date.slice(0, 7) === filterDate.slice(0, 7);
-      }
-
-      return item.date === filterDate;
-    })
+  const visibleTransactions = filterTransactionsByPeriod(transactions, filter, filterDate)
     .sort(
       (a, b) =>
         b.date.localeCompare(a.date) ||
@@ -1183,14 +1175,14 @@ async function importCSV(event) {
             <div className="filter-controls">
 
               <div className="filter-tabs">
-                {["all", "month", "day"].map((item) => (
+                {["year", "month", "day"].map((item) => (
                   <button
                     key={item}
                     className={filter === item ? "active" : ""}
                     onClick={() => setFilter(item)}
                   >
-                    {item === "all"
-                      ? "All time"
+                    {item === "year"
+                      ? "Year"
                       : item === "month"
                       ? "Month"
                       : "Day"}
@@ -1198,24 +1190,42 @@ async function importCSV(event) {
                 ))}
               </div>
 
-              {filter !== "all" && (
-                <input
-                  className="date-filter"
-                  type={filter === "month" ? "month" : "date"}
-                  value={
-                    filter === "month"
-                      ? filterDate.slice(0, 7)
-                      : filterDate
-                  }
-                  onChange={(e) =>
+              <input
+                className="date-filter"
+                aria-label={`Filter transactions by ${filter}`}
+                type={
+                  filter === "year"
+                    ? "number"
+                    : filter === "month"
+                    ? "month"
+                    : "date"
+                }
+                min={filter === "year" ? "1900" : undefined}
+                max={filter === "year" ? "9999" : undefined}
+                step={filter === "year" ? "1" : undefined}
+                value={
+                  filter === "year"
+                    ? filterDate.slice(0, 4)
+                    : filter === "month"
+                    ? filterDate.slice(0, 7)
+                    : filterDate
+                }
+                onChange={(e) => {
+                  if (filter === "year") {
+                    setFilterDate(
+                      e.target.value ? `${e.target.value}-01-01` : ""
+                    );
+                  } else {
                     setFilterDate(
                       filter === "month"
-                        ? `${e.target.value}-01`
+                        ? e.target.value
+                          ? `${e.target.value}-01`
+                          : ""
                         : e.target.value
-                    )
+                    );
                   }
-                />
-              )}
+                }}
+              />
 
             </div>
 

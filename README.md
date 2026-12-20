@@ -42,6 +42,8 @@ Use **Backup all data** on the dashboard to download one JSON file containing ev
 
 While signed in and connected, open copies of the app receive box and transaction changes from Firestore automatically. Live listeners read the initial box and transaction records and then read changed records as they happen, within Firebase's current free-tier quotas.
 
+The transaction list opens to the current year by default; use the Year, Month, and Day filters to change the displayed period. The current-balance summary continues to include all transactions.
+
 ## Free-plan limits
 
 The Firebase Spark plan currently includes 1 GiB of Firestore stored data, subject to Firebase's other quotas and plan terms. Keep the project on Spark to avoid pay-as-you-go billing; usage beyond no-cost limits can make the service unavailable until limits reset or the plan changes. See [Firebase pricing](https://firebase.google.com/pricing) for current limits.
