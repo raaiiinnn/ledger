@@ -7,7 +7,7 @@ A personal finance tracker built with React, Vite, Firebase Authentication, and 
 1. Create a Firebase project and keep it on the **Spark (no-cost) plan**. Do not attach a billing account if you want to avoid pay-as-you-go charges.
 2. Register a Web app in the Firebase project.
 3. In **Authentication → Sign-in method**, enable **Email/Password**.
-4. Create a Cloud Firestore database. In **Firestore → Rules**, publish the contents of [`firestore.rules`](./firestore.rules).
+4. Create a Cloud Firestore database. In **Firestore → Rules**, publish the contents of [`firestore.rules`](./firestore.rules). Republish this file when an app update changes the rules.
 5. Copy the web app's API key, Auth domain, Project ID, and App ID into a local `.env.local` file, using [`.env.example`](./.env.example) as a template.
 6. Run `npm install` and `npm run dev`.
 
@@ -31,6 +31,8 @@ If Firebase Authentication rejects the deployed app's domain, add its GitHub Pag
 After signing in, the app offers to upload boxes and transactions from the current browser's existing IndexedDB database when the cloud account is empty. The upload is resumable and leaves the browser copy intact. Other devices will see the cloud data after signing in.
 
 CSV export and import remain available inside each box.
+
+On the dashboard, drag boxes or use the arrow buttons to reorder them. The order is saved to the signed-in account and follows it across devices.
 
 ## Free-plan limits
 
