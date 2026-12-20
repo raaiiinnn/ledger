@@ -863,21 +863,33 @@ async function importCSV(event) {
               {migrationOffer.boxCount === 1 ? "box" : "boxes"} and{" "}
               {migrationOffer.transactionCount}{" "}
               {migrationOffer.transactionCount === 1 ? "transaction" : "transactions"}.
-              Upload them to this account to access them on your other devices.
-              The browser copy will not be deleted.
+              Upload these records to this account to access them on your other
+              devices. The browser copy will not be deleted. You can continue
+              without uploading; this offer may appear again the next time you
+              sign in if the cloud account is still empty.
             </p>
-            <button
-              className="add-button"
-              type="button"
-              disabled={migrationBusy}
-              onClick={() => void uploadLocalLedger()}
-            >
-              {migrationBusy
-                ? "Uploading…"
-                : migrationOffer.status === "pending"
-                ? "Retry upload"
-                : "Upload existing data"}
-            </button>
+            <div className="migration-actions">
+              <button
+                className="add-button"
+                type="button"
+                disabled={migrationBusy}
+                onClick={() => void uploadLocalLedger()}
+              >
+                {migrationBusy
+                  ? "Uploading…"
+                  : migrationOffer.status === "pending"
+                  ? "Retry upload"
+                  : "Upload existing data"}
+              </button>
+              <button
+                className="outline-button"
+                type="button"
+                disabled={migrationBusy}
+                onClick={() => setMigrationOffer(null)}
+              >
+                Continue without uploading
+              </button>
+            </div>
           </div>
         </section>
       ) : !selectedBox ? (

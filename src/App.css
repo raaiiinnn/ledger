@@ -217,7 +217,11 @@ button {
   border-radius: 8px;
 }
 
-.migration-card .add-button {
+.migration-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
   margin-top: 10px;
 }
 

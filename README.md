@@ -30,6 +30,8 @@ If Firebase Authentication rejects the deployed app's domain, add its GitHub Pag
 
 After signing in, the app offers to upload boxes and transactions from the current browser's existing IndexedDB database when the cloud account is empty. The upload is resumable and leaves the browser copy intact. Other devices will see the cloud data after signing in.
 
+Choose **Continue without uploading** to use an empty cloud account; the offer can appear again on a later sign-in if that account still has no cloud data. Existing browser data is left untouched.
+
 CSV export and import remain available inside each box.
 
 On the dashboard, drag boxes or use the arrow buttons to reorder them. The order is saved to the signed-in account and follows it across devices.
