@@ -299,6 +299,14 @@ button {
   transition: border-color 0.15s;
 }
 
+.finance-box[draggable="true"] {
+  cursor: grab;
+}
+
+.finance-box[draggable="true"]:active {
+  cursor: grabbing;
+}
+
 .finance-box:hover {
   border-color: #bbb;
 }
@@ -342,6 +350,11 @@ button {
 .close-button:hover {
   background: #f3f3f3;
   color: #111;
+}
+
+.actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 
 .finance-box h2 {

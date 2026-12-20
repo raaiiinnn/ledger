@@ -12,7 +12,9 @@ import {
   ArrowUpRight,
   Moon,
   Sun,
-  LogOut
+  LogOut,
+  ChevronUp,
+  ChevronDown
 } from "lucide-react";
 import brandLogo from "./assets/ledger-by-rain.png";
 
@@ -33,9 +35,11 @@ import {
   updateTransaction,
   deleteTransaction,
   getLocalMigrationOffer,
-  migrateLocalLedger
+  migrateLocalLedger,
+  saveBoxOrder
 } from "./db";
 import { getExpenseCategoryBreakdown } from "./expenseCategories";
+import { moveBox as moveBoxInList } from "./boxOrder";
 
 import "./App.css";
 
@@ -84,6 +88,7 @@ function App() {
   const [appError, setAppError] = useState("");
   const [migrationOffer, setMigrationOffer] = useState(null);
   const [migrationBusy, setMigrationBusy] = useState(false);
+  const [reorderingBoxes, setReorderingBoxes] = useState(false);
   const [boxes, setBoxes] = useState([]);
   const [boxBalances, setBoxBalances] = useState({});
   const [selectedBox, setSelectedBox] = useState(null);
@@ -139,6 +144,28 @@ function App() {
 
   async function refreshTransactions(boxId) {
     setTransactions(await getTransactions(boxId));
+  }
+
+  async function moveBoxToPosition(boxId, targetIndex) {
+    const reordered = moveBoxInList(boxes, boxId, targetIndex);
+    if (!reordered) return;
+
+    setReorderingBoxes(true);
+    await runSafely(async () => {
+      await saveBoxOrder(reordered.map((box) => box.id));
+      setBoxes(reordered.map((box, position) => ({ ...box, position })));
+    });
+    setReorderingBoxes(false);
+  }
+
+  function handleBoxDrop(event, targetBoxId) {
+    event.preventDefault();
+    const draggedBoxId = event.dataTransfer.getData("text/plain");
+    const targetIndex = boxes.findIndex((box) => String(box.id) === String(targetBoxId));
+
+    if (draggedBoxId && targetIndex >= 0) {
+      void moveBoxToPosition(draggedBoxId, targetIndex);
+    }
   }
 
   function errorMessage(error) {
@@ -771,12 +798,13 @@ async function importCSV(event) {
               <p className="eyebrow">YOUR FINANCES</p>
               <h1>My boxes</h1>
               <p className="subtitle">
-                Keep your finances organized.
+                Drag boxes or use the arrows to change their order.
               </p>
             </div>
 
             <button
               className="add-button"
+              disabled={reorderingBoxes}
               onClick={() => openBoxForm()}
             >
               <Plus size={18} />
@@ -805,11 +833,21 @@ async function importCSV(event) {
           ) : (
 
             <div className="box-grid">
-              {boxes.map((box) => {
+              {boxes.map((box, index) => {
                 const boxBalance = boxBalances[box.id] ?? 0;
 
                 return (
-                  <article className="finance-box" key={box.id}>
+                  <article
+                    className="finance-box"
+                    key={box.id}
+                    draggable={!reorderingBoxes}
+                    onDragStart={(event) => {
+                      event.dataTransfer.setData("text/plain", String(box.id));
+                      event.dataTransfer.effectAllowed = "move";
+                    }}
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={(event) => handleBoxDrop(event, box.id)}
+                  >
 
                     <div className="box-top">
                       <span className="currency-tag">
@@ -818,14 +856,36 @@ async function importCSV(event) {
 
                       <div className="actions">
                         <button
+                          type="button"
+                          aria-label={`Move ${box.title} up`}
+                          disabled={reorderingBoxes || index === 0}
+                          onClick={() => void moveBoxToPosition(box.id, index - 1)}
+                        >
+                          <ChevronUp size={16} />
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-label={`Move ${box.title} down`}
+                          disabled={reorderingBoxes || index === boxes.length - 1}
+                          onClick={() => void moveBoxToPosition(box.id, index + 1)}
+                        >
+                          <ChevronDown size={16} />
+                        </button>
+
+                        <button
+                          type="button"
                           aria-label="Edit box"
+                          disabled={reorderingBoxes}
                           onClick={() => openBoxForm(box)}
                         >
                           <Pencil size={16} />
                         </button>
 
                         <button
+                          type="button"
                           aria-label="Delete box"
+                          disabled={reorderingBoxes}
                           onClick={() => removeBox(box.id)}
                         >
                           <Trash2 size={16} />
@@ -849,6 +909,7 @@ async function importCSV(event) {
 
                     <button
                       className="open-box"
+                      disabled={reorderingBoxes}
                       onClick={() => openBox(box)}
                     >
                       Open box →

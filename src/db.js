@@ -12,6 +12,7 @@ import {
   writeBatch
 } from "firebase/firestore";
 import { auth, firestore } from "./firebase";
+import { sortBoxes } from "./boxOrder";
 
 const localDb = new Dexie("ledgerDatabase");
 
@@ -50,15 +51,37 @@ function migrationPath(userId = currentUserId()) {
 
 export async function getBoxes() {
   const snapshot = await getDocs(boxesPath());
+  const boxes = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+  const unpositioned = sortBoxes(boxes.filter((box) => !Number.isInteger(box.position)));
 
-  return snapshot.docs
-    .map((item) => ({ id: item.id, ...item.data() }))
-    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  if (unpositioned.length) {
+    let nextPosition = boxes.reduce(
+      (max, box) => Number.isInteger(box.position) ? Math.max(max, box.position) : max,
+      -1
+    ) + 1;
+
+    for (let index = 0; index < unpositioned.length; index += 450) {
+      const batch = writeBatch(firestore);
+      unpositioned.slice(index, index + 450).forEach((box) => {
+        box.position = nextPosition++;
+        batch.update(boxPath(box.id), { position: box.position });
+      });
+      await batch.commit();
+    }
+  }
+
+  return sortBoxes(boxes);
 }
 
 export async function addBox(box) {
+  const existingBoxes = await getBoxes();
+  const position = existingBoxes.reduce(
+    (max, item) => Math.max(max, item.position ?? -1),
+    -1
+  ) + 1;
   const ref = await addDoc(boxesPath(), {
     ...box,
+    position,
     createdAt: new Date().toISOString()
   });
 
@@ -82,6 +105,16 @@ export async function deleteBox(id) {
   }
 
   await deleteDoc(boxPath(id));
+}
+
+export async function saveBoxOrder(boxIds) {
+  for (let index = 0; index < boxIds.length; index += 450) {
+    const batch = writeBatch(firestore);
+    boxIds.slice(index, index + 450).forEach((id, offset) => {
+      batch.update(boxPath(id), { position: index + offset });
+    });
+    await batch.commit();
+  }
 }
 
 export async function getTransactions(boxId) {
@@ -180,8 +213,13 @@ export async function migrateLocalLedger() {
     updatedAt: new Date().toISOString()
   });
 
+  const orderedLocalBoxes = [...localLedger.boxes].sort(
+    (a, b) =>
+      String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")) ||
+      Number(b.id) - Number(a.id)
+  );
   const writes = [];
-  for (const localBox of localLedger.boxes) {
+  for (const [position, localBox] of orderedLocalBoxes.entries()) {
     const boxId = `local-${localBox.id}`;
     const boxData = { ...localBox };
     delete boxData.id;
@@ -190,6 +228,7 @@ export async function migrateLocalLedger() {
       ref: doc(boxesPath(userId), boxId),
       data: {
         ...boxData,
+        position,
         createdAt: localBox.createdAt || new Date().toISOString()
       }
     });

@@ -7,11 +7,17 @@ service cloud.firestore {
 
     function validBox(data) {
       return data.keys().hasAll(['title', 'description', 'currency', 'createdAt'])
-        && data.keys().hasOnly(['title', 'description', 'currency', 'createdAt'])
+        && data.keys().hasOnly([
+          'title', 'description', 'currency', 'createdAt', 'position'
+        ])
         && data.title is string
         && data.description is string
         && data.currency in ['JPY', 'PHP', 'USD', 'EUR', 'GBP']
-        && data.createdAt is string;
+        && data.createdAt is string
+        && (
+          !data.keys().hasAny(['position'])
+          || (data.position is int && data.position >= 0)
+        );
     }
 
     function validTransaction(data, boxId) {
