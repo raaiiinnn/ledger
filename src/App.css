@@ -282,6 +282,18 @@ button {
   background: #f4f4f4;
 }
 
+.dashboard-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dashboard-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 /* ===== Finance boxes ===== */
 
 .box-grid {

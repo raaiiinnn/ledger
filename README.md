@@ -34,6 +34,8 @@ CSV export and import remain available inside each box.
 
 On the dashboard, drag boxes or use the arrow buttons to reorder them. The order is saved to the signed-in account and follows it across devices.
 
+Use **Backup all data** on the dashboard to download one JSON file containing every box, its order, and all its transactions. This backup is unencrypted; store it somewhere private. CSV import/export remains available per box.
+
 ## Free-plan limits
 
 The Firebase Spark plan currently includes 1 GiB of Firestore stored data, subject to Firebase's other quotas and plan terms. Keep the project on Spark to avoid pay-as-you-go billing; usage beyond no-cost limits can make the service unavailable until limits reset or the plan changes. See [Firebase pricing](https://firebase.google.com/pricing) for current limits.
