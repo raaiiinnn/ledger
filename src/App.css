@@ -128,7 +128,7 @@ button {
   letter-spacing: -0.8px;
 }
 
-.auth-card > p:not(.eyebrow):not(.error-banner),
+.auth-card > p:not(.eyebrow):not(.error-banner):not(.success-banner),
 .migration-card > p:not(.eyebrow):not(.error-banner) {
   color: #777;
   font-size: 14px;
@@ -171,6 +171,17 @@ button {
   text-decoration: underline;
 }
 
+.auth-switch:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.reset-password {
+  margin: -8px 0 10px;
+  padding: 4px 0;
+  text-align: right;
+}
+
 .error-banner {
   margin: 12px 0;
   padding: 11px 13px;
@@ -178,6 +189,17 @@ button {
   border-radius: 5px;
   background: #fff4f4;
   color: #8d2929;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.success-banner {
+  margin: 12px 0;
+  padding: 11px 13px;
+  border: 1px solid #b9ddc0;
+  border-radius: 5px;
+  background: #f2fbf4;
+  color: #28643a;
   font-size: 13px;
   line-height: 1.5;
 }
@@ -984,6 +1006,12 @@ button {
   border-color: #713e3e;
   background: #2a1515;
   color: #ffbaba;
+}
+
+.app.dark .success-banner {
+  border-color: #376849;
+  background: #14251a;
+  color: #b6efc4;
 }
 
 .app.dark .finance-box:hover {

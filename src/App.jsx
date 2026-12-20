@@ -22,6 +22,7 @@ import brandLogo from "./assets/ledger-by-rain.png";
 import {
   createAccount,
   observeAuth,
+  sendPasswordReset,
   signIn,
   signOutAccount
 } from "./auth";
@@ -87,6 +88,8 @@ function App() {
   const [password, setPassword] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
   const [appError, setAppError] = useState("");
   const [migrationOffer, setMigrationOffer] = useState(null);
@@ -374,6 +377,7 @@ function App() {
   async function handleAuthSubmit(event) {
     event.preventDefault();
     setAuthError("");
+    setAuthNotice("");
     setAuthBusy(true);
 
     try {
@@ -386,6 +390,30 @@ function App() {
       setAuthError(errorMessage(error));
     } finally {
       setAuthBusy(false);
+    }
+  }
+
+  async function handlePasswordReset() {
+    setAuthError("");
+    setAuthNotice("");
+
+    if (!email.trim()) {
+      setAuthError("Enter your email address first.");
+      return;
+    }
+
+    setResetBusy(true);
+    try {
+      await sendPasswordReset(email.trim());
+      setAuthNotice("If an account exists for that email, a password reset link has been sent. Check your inbox and spam folder.");
+    } catch (error) {
+      if (error?.code === "auth/user-not-found") {
+        setAuthNotice("If an account exists for that email, a password reset link has been sent. Check your inbox and spam folder.");
+      } else {
+        setAuthError(errorMessage(error));
+      }
+    } finally {
+      setResetBusy(false);
     }
   }
 
@@ -712,6 +740,7 @@ async function importCSV(event) {
               </p>
 
               {authError && <p className="error-banner" role="alert">{authError}</p>}
+              {authNotice && <p className="success-banner" role="status">{authNotice}</p>}
 
               <label>
                 Email
@@ -719,7 +748,11 @@ async function importCSV(event) {
                   type="email"
                   autoComplete="email"
                   value={email}
-                  onChange={(event) => setEmail(event.target.value)}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    setAuthError("");
+                    setAuthNotice("");
+                  }}
                   required
                 />
               </label>
@@ -736,7 +769,18 @@ async function importCSV(event) {
                 />
               </label>
 
-              <button className="save-button" type="submit" disabled={authBusy}>
+              {authMode === "sign-in" && (
+                <button
+                  className="auth-switch reset-password"
+                  type="button"
+                  disabled={resetBusy || authBusy}
+                  onClick={() => void handlePasswordReset()}
+                >
+                  {resetBusy ? "Sending reset email…" : "Forgot password?"}
+                </button>
+              )}
+
+              <button className="save-button" type="submit" disabled={authBusy || resetBusy}>
                 {authBusy
                   ? "Please wait…"
                   : authMode === "sign-up"
@@ -747,8 +791,10 @@ async function importCSV(event) {
               <button
                 className="auth-switch"
                 type="button"
+                disabled={authBusy || resetBusy}
                 onClick={() => {
                   setAuthError("");
+                  setAuthNotice("");
                   setAuthMode(authMode === "sign-up" ? "sign-in" : "sign-up");
                 }}
               >
