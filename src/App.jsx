@@ -14,7 +14,8 @@ import {
   Sun,
   LogOut,
   ChevronUp,
-  ChevronDown
+  ChevronDown,
+  Download
 } from "lucide-react";
 import brandLogo from "./assets/ledger-by-rain.png";
 
@@ -40,6 +41,7 @@ import {
 } from "./db";
 import { getExpenseCategoryBreakdown } from "./expenseCategories";
 import { moveBox as moveBoxInList } from "./boxOrder";
+import { createLedgerBackup } from "./ledgerBackup";
 
 import "./App.css";
 
@@ -89,6 +91,7 @@ function App() {
   const [migrationOffer, setMigrationOffer] = useState(null);
   const [migrationBusy, setMigrationBusy] = useState(false);
   const [reorderingBoxes, setReorderingBoxes] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
   const [boxes, setBoxes] = useState([]);
   const [boxBalances, setBoxBalances] = useState({});
   const [selectedBox, setSelectedBox] = useState(null);
@@ -378,6 +381,37 @@ function App() {
       await refreshBoxes();
     });
     setMigrationBusy(false);
+  }
+
+  async function exportFullBackup() {
+    setBackupBusy(true);
+    await runSafely(async () => {
+      const allBoxes = await getBoxes();
+      const transactionLists = await Promise.all(
+        allBoxes.map((box) => getTransactions(box.id))
+      );
+      const transactionsByBox = new Map(
+        allBoxes.map((box, index) => [box.id, transactionLists[index]])
+      );
+      const backup = createLedgerBackup(
+        allBoxes,
+        transactionsByBox,
+        new Date().toISOString()
+      );
+      const blob = new Blob([JSON.stringify(backup, null, 2)], {
+        type: "application/json"
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = `ledger-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    setBackupBusy(false);
   }
 
   // ===== CSV EXPORT =====
@@ -802,14 +836,26 @@ async function importCSV(event) {
               </p>
             </div>
 
-            <button
-              className="add-button"
-              disabled={reorderingBoxes}
-              onClick={() => openBoxForm()}
-            >
-              <Plus size={18} />
-              New box
-            </button>
+            <div className="dashboard-actions">
+              <button
+                className="outline-button"
+                type="button"
+                disabled={backupBusy || boxes.length === 0}
+                title="Download an unencrypted JSON backup of all boxes and transactions."
+                onClick={() => void exportFullBackup()}
+              >
+                <Download size={16} />
+                {backupBusy ? "Preparing backup…" : "Backup all data"}
+              </button>
+              <button
+                className="add-button"
+                disabled={reorderingBoxes}
+                onClick={() => openBoxForm()}
+              >
+                <Plus size={18} />
+                New box
+              </button>
+            </div>
           </div>
 
           {boxes.length === 0 ? (
