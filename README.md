@@ -34,6 +34,8 @@ CSV export and import remain available inside each box.
 
 On the dashboard, drag boxes or use the arrow buttons to reorder them. The order is saved to the signed-in account and follows it across devices.
 
+On the sign-in screen, choose **Forgot password?** and enter your account email to request a reset link.
+
 Use **Backup all data** on the dashboard to download one JSON file containing every box, its order, and all its transactions. This backup is unencrypted; store it somewhere private. CSV import/export remains available per box.
 
 While signed in and connected, open copies of the app receive box and transaction changes from Firestore automatically. Live listeners read the initial box and transaction records and then read changed records as they happen, within Firebase's current free-tier quotas.
