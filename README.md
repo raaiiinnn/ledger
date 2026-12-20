@@ -1,24 +1,46 @@
-# React + Vite
+# Ledger by Rain
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A personal finance tracker built with React, Vite, Firebase Authentication, and Cloud Firestore.
 
-Currently, two official plugins are available:
+## Firebase setup
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. Create a Firebase project and keep it on the **Spark (no-cost) plan**. Do not attach a billing account if you want to avoid pay-as-you-go charges.
+2. Register a Web app in the Firebase project.
+3. In **Authentication → Sign-in method**, enable **Email/Password**.
+4. Create a Cloud Firestore database. In **Firestore → Rules**, publish the contents of [`firestore.rules`](./firestore.rules).
+5. Copy the web app's API key, Auth domain, Project ID, and App ID into a local `.env.local` file, using [`.env.example`](./.env.example) as a template.
+6. Run `npm install` and `npm run dev`.
 
-## React Compiler
+The Firebase web configuration is included in the browser app and is not a private key. The Firestore security rules restrict each account to its own data; do not replace them with public read/write rules.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### GitHub Pages deployment
 
-## Expanding the Oxlint configuration
+For the deployment workflow, add these **Actions variables** under the repository's **Settings → Secrets and variables → Actions → Variables**:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+- `VITE_FIREBASE_API_KEY`
+- `VITE_FIREBASE_AUTH_DOMAIN`
+- `VITE_FIREBASE_PROJECT_ID`
+- `VITE_FIREBASE_APP_ID`
 
-## Running unit tests
+The Firebase API key is public app configuration, not an admin credential. Never put a Firebase service-account key in this frontend project.
 
-Run the unit tests with Node.js's built-in test runner:
+If Firebase Authentication rejects the deployed app's domain, add its GitHub Pages host (for example, `raaiiinnn.github.io`) to **Authentication → Settings → Authorized domains**.
+
+## Existing browser data
+
+After signing in, the app offers to upload boxes and transactions from the current browser's existing IndexedDB database when the cloud account is empty. The upload is resumable and leaves the browser copy intact. Other devices will see the cloud data after signing in.
+
+CSV export and import remain available inside each box.
+
+## Free-plan limits
+
+The Firebase Spark plan currently includes 1 GiB of Firestore stored data, subject to Firebase's other quotas and plan terms. Keep the project on Spark to avoid pay-as-you-go billing; usage beyond no-cost limits can make the service unavailable until limits reset or the plan changes. See [Firebase pricing](https://firebase.google.com/pricing) for current limits.
+
+## Development
 
 ```sh
+npm run dev
 npm test
+npm run lint
+npm run build
 ```

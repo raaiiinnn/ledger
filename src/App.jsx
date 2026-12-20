@@ -11,10 +11,18 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Moon,
-  Sun
+  Sun,
+  LogOut
 } from "lucide-react";
 import brandLogo from "./assets/ledger-by-rain.png";
 
+import {
+  createAccount,
+  observeAuth,
+  signIn,
+  signOutAccount
+} from "./auth";
+import { firebaseConfigured } from "./firebase";
 import {
   getBoxes,
   addBox,
@@ -23,7 +31,9 @@ import {
   getTransactions,
   addTransaction,
   updateTransaction,
-  deleteTransaction
+  deleteTransaction,
+  getLocalMigrationOffer,
+  migrateLocalLedger
 } from "./db";
 import { getExpenseCategoryBreakdown } from "./expenseCategories";
 
@@ -63,6 +73,17 @@ function App() {
   const [darkMode, setDarkMode] = useState(
     () => window.localStorage.getItem("ledger-theme") === "dark"
   );
+  const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authMode, setAuthMode] = useState("sign-in");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [loadingData, setLoadingData] = useState(true);
+  const [appError, setAppError] = useState("");
+  const [migrationOffer, setMigrationOffer] = useState(null);
+  const [migrationBusy, setMigrationBusy] = useState(false);
   const [boxes, setBoxes] = useState([]);
   const [boxBalances, setBoxBalances] = useState({});
   const [selectedBox, setSelectedBox] = useState(null);
@@ -100,20 +121,19 @@ function App() {
 
   async function refreshBoxes() {
     const data = await getBoxes();
-    setBoxes(data);
-
-    const balances = {};
-
-    for (const box of data) {
-      const entries = await getTransactions(box.id);
-
-      balances[box.id] = entries.reduce(
+    const entriesByBox = await Promise.all(
+      data.map((box) => getTransactions(box.id))
+    );
+    const balances = Object.fromEntries(data.map((box, index) => [
+      box.id,
+      entriesByBox[index].reduce(
         (sum, t) =>
           sum + (t.type === "income" ? t.amount : -t.amount),
         0
-      );
-    }
+      )
+    ]));
 
+    setBoxes(data);
     setBoxBalances(balances);
   }
 
@@ -121,8 +141,60 @@ function App() {
     setTransactions(await getTransactions(boxId));
   }
 
+  function errorMessage(error) {
+    const messages = {
+      "auth/email-already-in-use": "An account already exists for this email.",
+      "auth/invalid-credential": "Email or password is incorrect.",
+      "auth/invalid-email": "Enter a valid email address.",
+      "auth/network-request-failed": "Network error. Check your connection and try again.",
+      "auth/operation-not-allowed": "Email and password sign-in is not enabled for this Firebase project.",
+      "auth/too-many-requests": "Too many attempts. Please wait and try again.",
+      "auth/weak-password": "Choose a password with at least 6 characters."
+    };
+
+    return messages[error?.code] ?? error?.message ?? "Something went wrong.";
+  }
+
+  async function runSafely(action) {
+    setAppError("");
+
+    try {
+      await action();
+    } catch (error) {
+      console.error(error);
+      setAppError(errorMessage(error));
+    }
+  }
+
   useEffect(() => {
-    refreshBoxes();
+    if (!firebaseConfigured) return undefined;
+
+    return observeAuth(async (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+      setSelectedBox(null);
+      setTransactions([]);
+      setAppError("");
+
+      if (!nextUser) {
+        setBoxes([]);
+        setBoxBalances({});
+        setMigrationOffer(null);
+        setLoadingData(false);
+        return;
+      }
+
+      setLoadingData(true);
+      try {
+        await refreshBoxes();
+        setMigrationOffer(await getLocalMigrationOffer());
+      } catch (error) {
+        console.error(error);
+        setAppError(errorMessage(error));
+      } finally {
+        setLoadingData(false);
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -138,10 +210,12 @@ function App() {
   }
 
   async function openBox(box) {
-    setSelectedBox(box);
-    setFilter("all");
-    setFilterDate(today());
-    await refreshTransactions(box.id);
+    await runSafely(async () => {
+      await refreshTransactions(box.id);
+      setSelectedBox(box);
+      setFilter("all");
+      setFilterDate(today());
+    });
   }
 
   function openBoxForm(box = null) {
@@ -163,18 +237,20 @@ function App() {
 
     if (!data.title) return;
 
-    if (editingBox) {
-      await updateBox(editingBox.id, data);
+    await runSafely(async () => {
+      if (editingBox) {
+        await updateBox(editingBox.id, data);
 
-      if (selectedBox?.id === editingBox.id) {
-        setSelectedBox({ ...editingBox, ...data });
+        if (selectedBox?.id === editingBox.id) {
+          setSelectedBox({ ...editingBox, ...data });
+        }
+      } else {
+        await addBox(data);
       }
-    } else {
-      await addBox(data);
-    }
 
-    setShowBoxForm(false);
-    await refreshBoxes();
+      setShowBoxForm(false);
+      await refreshBoxes();
+    });
   }
 
   async function removeBox(id) {
@@ -182,9 +258,11 @@ function App() {
       return;
     }
 
-    await deleteBox(id);
-    setSelectedBox(null);
-    await refreshBoxes();
+    await runSafely(async () => {
+      await deleteBox(id);
+      setSelectedBox(null);
+      await refreshBoxes();
+    });
   }
 
   function openTransactionForm(transaction = null) {
@@ -224,23 +302,55 @@ function App() {
       category: type === "expense" ? savedCategory : ""
     };
 
-    if (editingTransaction) {
-      await updateTransaction(editingTransaction.id, data);
-    } else {
-      await addTransaction(data);
-    }
+    await runSafely(async () => {
+      if (editingTransaction) {
+        await updateTransaction(editingTransaction.id, data);
+      } else {
+        await addTransaction(data);
+      }
 
-    setShowTransactionForm(false);
-    await refreshTransactions(selectedBox.id);
-    await refreshBoxes();
+      setShowTransactionForm(false);
+      await refreshTransactions(selectedBox.id);
+      await refreshBoxes();
+    });
   }
 
   async function removeTransaction(id) {
     if (!window.confirm("Delete this transaction?")) return;
 
-    await deleteTransaction(id);
-    await refreshTransactions(selectedBox.id);
-    await refreshBoxes();
+    await runSafely(async () => {
+      await deleteTransaction(id, selectedBox.id);
+      await refreshTransactions(selectedBox.id);
+      await refreshBoxes();
+    });
+  }
+
+  async function handleAuthSubmit(event) {
+    event.preventDefault();
+    setAuthError("");
+    setAuthBusy(true);
+
+    try {
+      if (authMode === "sign-up") {
+        await createAccount(email.trim(), password);
+      } else {
+        await signIn(email.trim(), password);
+      }
+    } catch (error) {
+      setAuthError(errorMessage(error));
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function uploadLocalLedger() {
+    setMigrationBusy(true);
+    await runSafely(async () => {
+      await migrateLocalLedger();
+      setMigrationOffer(null);
+      await refreshBoxes();
+    });
+    setMigrationBusy(false);
   }
 
   // ===== CSV EXPORT =====
@@ -438,7 +548,9 @@ async function importCSV(event) {
     })
     .sort(
       (a, b) =>
-        b.date.localeCompare(a.date) || b.id - a.id
+        b.date.localeCompare(a.date) ||
+        String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")) ||
+        String(b.id).localeCompare(String(a.id))
     );
 
   const totalIncome = visibleTransactions
@@ -486,6 +598,98 @@ async function importCSV(event) {
 
   // ===== INTERFACE =====
 
+  if (!firebaseConfigured || !authReady || !user || loadingData) {
+    return (
+      <main className={`app${darkMode ? " dark" : ""}`}>
+        <header className="topbar">
+          <a className="logo" href="#" aria-label="Ledger by Rain home">
+            <img src={brandLogo} alt="" />
+          </a>
+          <div className="topbar-actions">
+            <button
+              className="theme-toggle"
+              type="button"
+              aria-label={`Switch to ${darkMode ? "light" : "dark"} mode`}
+              onClick={() => setDarkMode((enabled) => !enabled)}
+            >
+              {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+              <span>{darkMode ? "Light mode" : "Dark mode"}</span>
+            </button>
+          </div>
+        </header>
+
+        <section className="auth-page">
+          {!firebaseConfigured ? (
+            <div className="auth-card">
+              <p className="eyebrow">ONE-TIME SETUP</p>
+              <h1>Connect Firebase</h1>
+              <p>
+                Add your Firebase web app settings to <code>.env.local</code>.
+                Setup steps are in the README.
+              </p>
+            </div>
+          ) : !authReady || (user && loadingData) ? (
+            <div className="auth-card" role="status">Loading your ledger…</div>
+          ) : (
+            <form className="auth-card" onSubmit={handleAuthSubmit}>
+              <p className="eyebrow">LEDGER BY RAIN</p>
+              <h1>{authMode === "sign-up" ? "Create your account" : "Welcome back"}</h1>
+              <p className="auth-description">
+                Sign in to securely access your ledger across devices.
+              </p>
+
+              {authError && <p className="error-banner" role="alert">{authError}</p>}
+
+              <label>
+                Email
+                <input
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                />
+              </label>
+
+              <label>
+                Password
+                <input
+                  type="password"
+                  autoComplete={authMode === "sign-up" ? "new-password" : "current-password"}
+                  minLength="6"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                />
+              </label>
+
+              <button className="save-button" type="submit" disabled={authBusy}>
+                {authBusy
+                  ? "Please wait…"
+                  : authMode === "sign-up"
+                  ? "Create account"
+                  : "Sign in"}
+              </button>
+
+              <button
+                className="auth-switch"
+                type="button"
+                onClick={() => {
+                  setAuthError("");
+                  setAuthMode(authMode === "sign-up" ? "sign-in" : "sign-up");
+                }}
+              >
+                {authMode === "sign-up"
+                  ? "Already have an account? Sign in"
+                  : "New here? Create an account"}
+              </button>
+            </form>
+          )}
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className={`app${darkMode ? " dark" : ""}`}>
 
@@ -513,11 +717,50 @@ async function importCSV(event) {
             {darkMode ? <Sun size={16} /> : <Moon size={16} />}
             <span>{darkMode ? "Light mode" : "Dark mode"}</span>
           </button>
+          <span className="account-email">{user.email}</span>
+          <button
+            className="theme-toggle"
+            type="button"
+            aria-label="Sign out"
+            onClick={() => void runSafely(signOutAccount)}
+          >
+            <LogOut size={15} />
+            <span>Sign out</span>
+          </button>
           <span className="workspace-label">MY WORKSPACE</span>
         </div>
       </header>
 
-      {!selectedBox ? (
+      {appError && <div className="error-banner app-error" role="alert">{appError}</div>}
+
+      {migrationOffer ? (
+        <section className="content">
+          <div className="migration-card">
+            <p className="eyebrow">EXISTING BROWSER DATA</p>
+            <h1>Upload your ledger to the cloud?</h1>
+            <p>
+              This browser has {migrationOffer.boxCount}{" "}
+              {migrationOffer.boxCount === 1 ? "box" : "boxes"} and{" "}
+              {migrationOffer.transactionCount}{" "}
+              {migrationOffer.transactionCount === 1 ? "transaction" : "transactions"}.
+              Upload them to this account to access them on your other devices.
+              The browser copy will not be deleted.
+            </p>
+            <button
+              className="add-button"
+              type="button"
+              disabled={migrationBusy}
+              onClick={() => void uploadLocalLedger()}
+            >
+              {migrationBusy
+                ? "Uploading…"
+                : migrationOffer.status === "pending"
+                ? "Retry upload"
+                : "Upload existing data"}
+            </button>
+          </div>
+        </section>
+      ) : !selectedBox ? (
 
         // ===== BOX DASHBOARD =====
 
