@@ -7,6 +7,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   setDoc,
   updateDoc,
   writeBatch
@@ -71,6 +72,101 @@ export async function getBoxes() {
   }
 
   return sortBoxes(boxes);
+}
+
+export function subscribeLedger(onUpdate, onError) {
+  const userId = currentUserId();
+  const transactionUnsubscribes = new Map();
+  const transactionSnapshotsReceived = new Set();
+  const transactionsByBox = new Map();
+  let boxes = [];
+  let receivedBoxes = false;
+  let positionBackfillStarted = false;
+  let stopped = false;
+
+  function publish() {
+    if (stopped) return;
+
+    onUpdate({
+      boxes: sortBoxes(boxes),
+      transactionsByBox: new Map(transactionsByBox),
+      ready: receivedBoxes && boxes.every(
+        (box) => transactionSnapshotsReceived.has(String(box.id))
+      )
+    });
+  }
+
+  function listenToTransactions(boxId) {
+    transactionsByBox.set(boxId, []);
+    const unsubscribe = onSnapshot(
+      transactionsPath(boxId, userId),
+      (snapshot) => {
+        transactionsByBox.set(
+          boxId,
+          snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
+        );
+        transactionSnapshotsReceived.add(String(boxId));
+        publish();
+      },
+      onError
+    );
+    transactionUnsubscribes.set(String(boxId), unsubscribe);
+  }
+
+  const unsubscribeBoxes = onSnapshot(
+    boxesPath(userId),
+    (snapshot) => {
+      boxes = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      receivedBoxes = true;
+      const currentIds = new Set(boxes.map((box) => String(box.id)));
+
+      for (const [boxId, unsubscribe] of transactionUnsubscribes) {
+        if (!currentIds.has(boxId)) {
+          unsubscribe();
+          transactionUnsubscribes.delete(boxId);
+          transactionSnapshotsReceived.delete(boxId);
+          transactionsByBox.delete(boxId);
+        }
+      }
+
+      for (const box of boxes) {
+        if (!transactionUnsubscribes.has(String(box.id))) {
+          listenToTransactions(box.id);
+        }
+      }
+
+      if (!positionBackfillStarted && boxes.some((box) => !Number.isInteger(box.position))) {
+        positionBackfillStarted = true;
+        const unpositioned = sortBoxes(boxes.filter((box) => !Number.isInteger(box.position)));
+        let nextPosition = boxes.reduce(
+          (max, box) => Number.isInteger(box.position) ? Math.max(max, box.position) : max,
+          -1
+        ) + 1;
+
+        unpositioned.forEach((box) => {
+          box.position = nextPosition++;
+        });
+
+        for (let index = 0; index < unpositioned.length; index += 450) {
+          const batch = writeBatch(firestore);
+          unpositioned.slice(index, index + 450).forEach((box) => {
+            batch.update(boxPath(box.id, userId), { position: box.position });
+          });
+          batch.commit().catch(onError);
+        }
+      }
+
+      publish();
+    },
+    onError
+  );
+
+  return () => {
+    stopped = true;
+    unsubscribeBoxes();
+    transactionUnsubscribes.forEach((unsubscribe) => unsubscribe());
+    transactionUnsubscribes.clear();
+  };
 }
 
 export async function addBox(box) {

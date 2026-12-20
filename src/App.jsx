@@ -37,7 +37,8 @@ import {
   deleteTransaction,
   getLocalMigrationOffer,
   migrateLocalLedger,
-  saveBoxOrder
+  saveBoxOrder,
+  subscribeLedger
 } from "./db";
 import { getExpenseCategoryBreakdown } from "./expenseCategories";
 import { moveBox as moveBoxInList } from "./boxOrder";
@@ -95,7 +96,9 @@ function App() {
   const [boxes, setBoxes] = useState([]);
   const [boxBalances, setBoxBalances] = useState({});
   const [selectedBox, setSelectedBox] = useState(null);
+  const selectedBoxRef = useRef(null);
   const [transactions, setTransactions] = useState([]);
+  const transactionsByBoxRef = useRef(new Map());
 
   const [showBoxForm, setShowBoxForm] = useState(false);
   const [showTransactionForm, setShowTransactionForm] = useState(false);
@@ -125,28 +128,6 @@ function App() {
     const month = String(now.getMonth() + 1).padStart(2, "0");
     const day = String(now.getDate()).padStart(2, "0");
     return `${year}-${month}-${day}`;
-  }
-
-  async function refreshBoxes() {
-    const data = await getBoxes();
-    const entriesByBox = await Promise.all(
-      data.map((box) => getTransactions(box.id))
-    );
-    const balances = Object.fromEntries(data.map((box, index) => [
-      box.id,
-      entriesByBox[index].reduce(
-        (sum, t) =>
-          sum + (t.type === "income" ? t.amount : -t.amount),
-        0
-      )
-    ]));
-
-    setBoxes(data);
-    setBoxBalances(balances);
-  }
-
-  async function refreshTransactions(boxId) {
-    setTransactions(await getTransactions(boxId));
   }
 
   async function moveBoxToPosition(boxId, targetIndex) {
@@ -199,11 +180,16 @@ function App() {
   useEffect(() => {
     if (!firebaseConfigured) return undefined;
 
-    return observeAuth(async (nextUser) => {
+    let stopLedger = () => {};
+    const stopAuth = observeAuth(async (nextUser) => {
+      stopLedger();
+      stopLedger = () => {};
       setUser(nextUser);
       setAuthReady(true);
+      selectedBoxRef.current = null;
       setSelectedBox(null);
       setTransactions([]);
+      transactionsByBoxRef.current = new Map();
       setAppError("");
 
       if (!nextUser) {
@@ -215,16 +201,48 @@ function App() {
       }
 
       setLoadingData(true);
+      stopLedger = subscribeLedger(
+        ({ boxes: nextBoxes, transactionsByBox, ready }) => {
+          transactionsByBoxRef.current = transactionsByBox;
+          setBoxes(nextBoxes);
+          setBoxBalances(Object.fromEntries(nextBoxes.map((box) => [
+            box.id,
+            (transactionsByBox.get(box.id) ?? []).reduce(
+              (sum, transaction) =>
+                sum + (transaction.type === "income" ? transaction.amount : -transaction.amount),
+              0
+            )
+          ])));
+          const currentBox = selectedBoxRef.current;
+          if (currentBox) {
+            const latestBox = nextBoxes.find((box) => box.id === currentBox.id);
+            selectedBoxRef.current = latestBox ?? null;
+            setSelectedBox(latestBox ?? null);
+            setTransactions(
+              latestBox ? transactionsByBox.get(latestBox.id) ?? [] : []
+            );
+          }
+          if (ready) setLoadingData(false);
+        },
+        (error) => {
+          console.error(error);
+          setAppError(errorMessage(error));
+          setLoadingData(false);
+        }
+      );
+
       try {
-        await refreshBoxes();
         setMigrationOffer(await getLocalMigrationOffer());
       } catch (error) {
         console.error(error);
         setAppError(errorMessage(error));
-      } finally {
-        setLoadingData(false);
       }
     });
+
+    return () => {
+      stopLedger();
+      stopAuth();
+    };
   }, []);
 
   useEffect(() => {
@@ -239,13 +257,12 @@ function App() {
     }).format(value);
   }
 
-  async function openBox(box) {
-    await runSafely(async () => {
-      await refreshTransactions(box.id);
-      setSelectedBox(box);
-      setFilter("all");
-      setFilterDate(today());
-    });
+  function openBox(box) {
+    selectedBoxRef.current = box;
+    setSelectedBox(box);
+    setTransactions(transactionsByBoxRef.current.get(box.id) ?? []);
+    setFilter("all");
+    setFilterDate(today());
   }
 
   function openBoxForm(box = null) {
@@ -272,14 +289,15 @@ function App() {
         await updateBox(editingBox.id, data);
 
         if (selectedBox?.id === editingBox.id) {
-          setSelectedBox({ ...editingBox, ...data });
+          const updatedBox = { ...editingBox, ...data };
+          selectedBoxRef.current = updatedBox;
+          setSelectedBox(updatedBox);
         }
       } else {
         await addBox(data);
       }
 
       setShowBoxForm(false);
-      await refreshBoxes();
     });
   }
 
@@ -290,8 +308,10 @@ function App() {
 
     await runSafely(async () => {
       await deleteBox(id);
+      if (selectedBoxRef.current?.id === id) {
+        selectedBoxRef.current = null;
+      }
       setSelectedBox(null);
-      await refreshBoxes();
     });
   }
 
@@ -340,8 +360,6 @@ function App() {
       }
 
       setShowTransactionForm(false);
-      await refreshTransactions(selectedBox.id);
-      await refreshBoxes();
     });
   }
 
@@ -350,8 +368,6 @@ function App() {
 
     await runSafely(async () => {
       await deleteTransaction(id, selectedBox.id);
-      await refreshTransactions(selectedBox.id);
-      await refreshBoxes();
     });
   }
 
@@ -378,7 +394,6 @@ function App() {
     await runSafely(async () => {
       await migrateLocalLedger();
       setMigrationOffer(null);
-      await refreshBoxes();
     });
     setMigrationBusy(false);
   }
@@ -565,9 +580,6 @@ async function importCSV(event) {
         for (const entry of validEntries) {
           await addTransaction(entry);
         }
-
-        await refreshTransactions(selectedBox.id);
-        await refreshBoxes();
 
         alert(
           `Import complete!\n\n` +
@@ -761,6 +773,7 @@ async function importCSV(event) {
           aria-label="Ledger by Rain home"
           onClick={(e) => {
             e.preventDefault();
+            selectedBoxRef.current = null;
             setSelectedBox(null);
           }}
         >
@@ -832,7 +845,7 @@ async function importCSV(event) {
               <p className="eyebrow">YOUR FINANCES</p>
               <h1>My boxes</h1>
               <p className="subtitle">
-                Drag boxes or use the arrows to change their order.
+                Drag to reorder. Changes sync live while you’re online.
               </p>
             </div>
 
@@ -978,7 +991,10 @@ async function importCSV(event) {
 
           <button
             className="back-button"
-            onClick={() => setSelectedBox(null)}
+            onClick={() => {
+              selectedBoxRef.current = null;
+              setSelectedBox(null);
+            }}
           >
             <ArrowLeft size={17} />
             All boxes
