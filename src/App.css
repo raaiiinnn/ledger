@@ -96,6 +96,115 @@ button {
   letter-spacing: 1.5px;
 }
 
+.account-email {
+  max-width: 220px;
+  overflow: hidden;
+  color: #777;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-page {
+  min-height: calc(100vh - 72px);
+  padding: 48px 20px;
+  display: grid;
+  place-items: center;
+}
+
+.auth-card {
+  width: min(100%, 410px);
+  padding: 34px;
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.auth-card h1,
+.migration-card h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -0.8px;
+}
+
+.auth-card > p:not(.eyebrow):not(.error-banner),
+.migration-card > p:not(.eyebrow):not(.error-banner) {
+  color: #777;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.auth-description {
+  margin: 10px 0 24px;
+}
+
+.auth-card label {
+  display: block;
+  margin: 17px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auth-card input {
+  width: 100%;
+  min-height: 43px;
+  margin-top: 7px;
+  padding: 0 11px;
+  border: 1px solid #ddd;
+  border-radius: 5px;
+  background: #fff;
+  color: #111;
+}
+
+.auth-switch {
+  width: 100%;
+  margin-top: 15px;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: #555;
+  font-size: 13px;
+}
+
+.auth-switch:hover {
+  text-decoration: underline;
+}
+
+.error-banner {
+  margin: 12px 0;
+  padding: 11px 13px;
+  border: 1px solid #e7b5b5;
+  border-radius: 5px;
+  background: #fff4f4;
+  color: #8d2929;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.app-error {
+  max-width: 1036px;
+  margin: 20px auto 0;
+}
+
+.migration-card {
+  max-width: 680px;
+  margin: 20px auto;
+  padding: 30px;
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+}
+
+.migration-card .add-button {
+  margin-top: 10px;
+}
+
+.add-button:disabled,
+.save-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 /* ===== Main content ===== */
 
 .content {
@@ -550,6 +659,11 @@ button {
     gap: 9px;
   }
 
+  .account-email,
+  .workspace-label {
+    display: none;
+  }
+
   .theme-toggle {
     width: 34px;
     padding: 0;
@@ -795,7 +909,8 @@ button {
 .app.dark .csv-button,
 .app.dark .date-filter,
 .app.dark .modal input,
-.app.dark .modal select {
+.app.dark .modal select,
+.app.dark .auth-card input {
   border-color: #383838;
   background: #111;
   color: #eee;
@@ -810,6 +925,7 @@ button {
 }
 
 .app.dark .workspace-label,
+.app.dark .account-email,
 .app.dark .eyebrow,
 .app.dark .subtitle,
 .app.dark .box-description,
@@ -828,9 +944,21 @@ button {
 
 .app.dark .finance-box,
 .app.dark .summary-card,
-.app.dark .category-card {
+.app.dark .category-card,
+.app.dark .auth-card,
+.app.dark .migration-card {
   border-color: #303030;
   background: #101010;
+}
+
+.app.dark .auth-switch {
+  color: #ccc;
+}
+
+.app.dark .error-banner {
+  border-color: #713e3e;
+  background: #2a1515;
+  color: #ffbaba;
 }
 
 .app.dark .finance-box:hover {

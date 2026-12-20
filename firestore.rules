@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownsLedger(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function validBox(data) {
+      return data.keys().hasAll(['title', 'description', 'currency', 'createdAt'])
+        && data.keys().hasOnly(['title', 'description', 'currency', 'createdAt'])
+        && data.title is string
+        && data.description is string
+        && data.currency in ['JPY', 'PHP', 'USD', 'EUR', 'GBP']
+        && data.createdAt is string;
+    }
+
+    function validTransaction(data, boxId) {
+      return data.keys().hasAll([
+          'boxId', 'type', 'name', 'amount', 'date', 'category', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'boxId', 'type', 'name', 'amount', 'date', 'category', 'createdAt'
+        ])
+        && data.boxId == boxId
+        && data.type in ['income', 'expense']
+        && data.name is string
+        && data.name.size() > 0
+        && data.amount is number
+        && data.amount > 0
+        && data.date is string
+        && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.category is string
+        && data.createdAt is string;
+    }
+
+    match /users/{userId}/boxes/{boxId} {
+      allow read, delete: if ownsLedger(userId);
+      allow create, update: if ownsLedger(userId) && validBox(request.resource.data);
+
+      match /transactions/{transactionId} {
+        allow read, delete: if ownsLedger(userId);
+        allow create, update: if ownsLedger(userId)
+          && validTransaction(request.resource.data, boxId);
+      }
+    }
+
+    match /users/{userId}/migrations/{migrationId} {
+      allow read: if ownsLedger(userId) && migrationId == 'localDexie';
+      allow create, update: if ownsLedger(userId)
+        && migrationId == 'localDexie'
+        && request.resource.data.keys().hasAll(['status', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status in ['pending', 'complete']
+        && request.resource.data.updatedAt is string;
+      allow delete: if false;
+    }
+  }
+}

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "dexie": "^4.4.7",
+    "firebase": "^13.5.1",
     "lucide-react": "^1.94.0",
     "papaparse": "^5.7.2",
     "react": "^19.3.1",
